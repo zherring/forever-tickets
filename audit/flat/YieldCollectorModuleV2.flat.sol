@@ -112,6 +112,7 @@ interface IForeverTicketPool {
     function experimentEnded() external view returns (bool);
     function liveTicketCount() external view returns (uint256);
     function availableEscrowYield() external view returns (uint256);
+    function cumulativeEscrowHarvested() external view returns (uint256);
     function harvestEscrowYield() external returns (uint256 amount);
     function prepareDrawDeposit(uint256 day, uint256 amount) external;
     function resolveStatus()
@@ -137,6 +138,9 @@ contract YieldCollectorModuleV2 {
     uint256 public constant ROLLING_WINDOW = 24 hours;
     uint256 public constant REACTIVATION_DELAY = 1 hours;
     uint256 public constant RECORD_CAPACITY = 5;
+    /// @dev Mirrors ForeverTicketPool.AAVE_RECEIPT_ROUNDING_TOLERANCE: the same Aave aToken
+    ///      receipt dust tolerance, applied to this module's own pull from Aave in _pullWeth.
+    uint256 public constant AAVE_RECEIPT_ROUNDING_TOLERANCE = 10;
 
     ISmartVault public immutable smartVault;
     IWETH public immutable weth;
@@ -158,6 +162,12 @@ contract YieldCollectorModuleV2 {
     uint256 public cumulativeTestYieldDeposited;
     uint256 public testYieldOutstanding;
     uint256 public cumulativeTestYieldSpent;
+    /// @dev Escrow yield this module has spent, tracked against the pool's
+    ///      `cumulativeEscrowHarvested` ledger (see `escrowYieldOutstanding`). Mirrors
+    ///      `testYieldOutstanding`/`cumulativeTestYieldSpent`, but for pool-side harvests instead
+    ///      of module-side deposits — this is what makes a harvest survive being triggered by
+    ///      anyone, at any time, instead of only the module's own same-call harvest.
+    uint256 public cumulativeEscrowSpent;
     uint256 public cumulativeCollectedAmount;
     uint256 public cumulativeCollectedEditions;
 
@@ -191,6 +201,10 @@ contract YieldCollectorModuleV2 {
     event OperationalLimitsUpdated(uint256 maxAmount, uint256 maxEditions);
     event BasePaintsCollected(address indexed caller, uint256 indexed day, uint256 editions, uint256 wethSpent);
     event ResidualReturned(address indexed asset, uint256 amount);
+    /// @dev Emitted instead of ResidualReturned when the raw-ETH sweep in _returnResiduals is
+    ///      soft-failed (see the comment there) so ops/monitoring can observe stranded dust that
+    ///      never made it back to the vault.
+    event ResidualStranded(address indexed asset, uint256 amount);
 
     error Unauthorized();
     error InvalidAddress();
@@ -372,8 +386,31 @@ contract YieldCollectorModuleV2 {
         return liquid < testYieldOutstanding ? liquid : testYieldOutstanding;
     }
 
+    /// @dev Escrow yield ever harvested to the vault (by anyone, at any time) minus what this
+    ///      module has already spent — the uncapped ledger amount, mirroring
+    ///      `testYieldOutstanding`. A harvest that lands via a permissionless direct call to
+    ///      `pool.harvestEscrowYield()` shows up here exactly the same as an in-call harvest does.
+    function escrowYieldOutstanding() public view returns (uint256) {
+        uint256 harvested = pool.cumulativeEscrowHarvested();
+        return harvested > cumulativeEscrowSpent ? harvested - cumulativeEscrowSpent : 0;
+    }
+
+    /// @dev Liquid-capped escrow credit. Test and escrow credit are drawn from the SAME liquid
+    ///      vault WETH pool, so they must not double-count: `creditedTestYield` is given first
+    ///      claim on the liquid balance, and this function only credits escrow out of whatever
+    ///      liquid remains after that. `creditedTestYield() + creditedEscrowYield()` therefore
+    ///      always equals `min(vaultLiquidWeth, testYieldOutstanding + escrowYieldOutstanding)`,
+    ///      never more — parked, unrelated WETH still never becomes spendable budget.
+    function creditedEscrowYield() public view returns (uint256) {
+        uint256 liquid = weth.balanceOf(address(smartVault));
+        uint256 testCredit = creditedTestYield();
+        uint256 availableLiquidAfterTestCredit = liquid > testCredit ? liquid - testCredit : 0;
+        uint256 outstanding = escrowYieldOutstanding();
+        return availableLiquidAfterTestCredit < outstanding ? availableLiquidAfterTestCredit : outstanding;
+    }
+
     function availableYield() public view returns (uint256) {
-        return founderYield() + creditedTestYield() + pool.availableEscrowYield();
+        return founderYield() + creditedTestYield() + creditedEscrowYield() + pool.availableEscrowYield();
     }
 
     function yieldBreakdown()
@@ -381,7 +418,7 @@ contract YieldCollectorModuleV2 {
         view
         returns (uint256 organicYield, uint256 testYield, uint256 escrowYield, uint256 totalAvailable)
     {
-        escrowYield = pool.availableEscrowYield();
+        escrowYield = creditedEscrowYield() + pool.availableEscrowYield();
         testYield = creditedTestYield();
         organicYield = founderYield();
         totalAvailable = organicYield + testYield + escrowYield;
@@ -449,16 +486,19 @@ contract YieldCollectorModuleV2 {
         if (quote.editions == 0) revert NoAffordableEdition();
 
         // Pull pool escrow yield into the vault before fixed vault calls. Zero yield is a no-op.
-        // Measure exactly how much liquid WETH the harvest added so the spend below can be
-        // sourced from the same places the budget was measured from, not from parked WETH.
-        uint256 liquidBeforeHarvest = weth.balanceOf(address(smartVault));
+        // The pool tracks cumulative escrow harvested regardless of caller (cumulativeEscrowHarvested),
+        // so a permissionless harvest that ran before this call and this call's own harvest both
+        // converge to the same `escrowYieldOutstanding()` afterward — nothing harvested is ever
+        // budget-invisible, whether it landed in this call or an earlier, unrelated one.
         pool.harvestEscrowYield();
-        uint256 harvested = weth.balanceOf(address(smartVault)) - liquidBeforeHarvest;
         pool.prepareDrawDeposit(quote.day, quote.editions);
 
-        uint256 testPortion =
-            liquidBeforeHarvest < testYieldOutstanding ? liquidBeforeHarvest : testYieldOutstanding;
-        uint256 fromLiquid = _pullWeth(quote.mintCost, harvested + testPortion);
+        // Combined liquid credit measured AFTER the harvest above. Test and escrow credit share
+        // the same liquid WETH pool (see creditedEscrowYield), so summing the two capped views
+        // rather than the two ledgers directly is what keeps this from ever exceeding actual
+        // liquid balance or crediting unrelated parked WETH.
+        uint256 liquidCap = creditedTestYield() + creditedEscrowYield();
+        uint256 fromLiquid = _pullWeth(quote.mintCost, liquidCap);
         weth.withdraw(quote.mintCost);
         basePaintRewards.mintLatest{ value: quote.mintCost }(
             address(pool), quote.editions, address(smartVault)
@@ -471,11 +511,17 @@ contract YieldCollectorModuleV2 {
         }
 
         _recordSpend(quote.mintCost, quote.editions);
-        uint256 testSpent;
-        if (fromLiquid > harvested) {
-            uint256 liquidTestSpend = fromLiquid - harvested;
-            testSpent = liquidTestSpend < testYieldOutstanding ? liquidTestSpend : testYieldOutstanding;
-        }
+        // Attribute the liquid spend deterministically: escrow credit first — it is
+        // participant-derived and should cycle back into mints promptly — then test credit.
+        // fromLiquid never exceeds creditedTestYield() + creditedEscrowYield() <=
+        // testYieldOutstanding + escrowYieldOutstanding(), so this always attributes fromLiquid
+        // in full between the two ledgers.
+        uint256 escrowOutstanding = escrowYieldOutstanding();
+        uint256 escrowSpent = fromLiquid < escrowOutstanding ? fromLiquid : escrowOutstanding;
+        if (escrowSpent != 0) cumulativeEscrowSpent += escrowSpent;
+
+        uint256 remainingLiquid = fromLiquid - escrowSpent;
+        uint256 testSpent = remainingLiquid < testYieldOutstanding ? remainingLiquid : testYieldOutstanding;
         if (testSpent != 0) {
             testYieldOutstanding -= testSpent;
             cumulativeTestYieldSpent += testSpent;
@@ -515,7 +561,24 @@ contract YieldCollectorModuleV2 {
             smartVault.executeFromModule(calls);
         }
         uint256 received = weth.balanceOf(address(this)) - beforeBalance;
-        if (received != amount) revert UnexpectedReceipt(amount, received);
+        // Mirrors the pool's AAVE_RECEIPT_ROUNDING_TOLERANCE: tolerate a few wei of Aave aToken
+        // receipt dust instead of a byte-exact match. A short receipt is safe to tolerate here —
+        // it is not silently absorbed anywhere. `weth.withdraw(quote.mintCost)` runs immediately
+        // after this call and requires the module to actually hold `amount` in WETH, so if
+        // `received` ever really lands short, that call reverts the whole transaction (nothing is
+        // spent, nothing is stranded, the ledgers this call would have updated are untouched).
+        // This tolerance only prevents a spurious `UnexpectedReceipt` revert on harmless dust that
+        // in practice never manifests here today — the vault-liquid leg above is a plain ERC20
+        // transfer (never rounds) and Aave withdrawals of an explicit amount are already
+        // byte-exact elsewhere in this codebase (ForeverTicketPool.withdraw) — while staying
+        // consistent with the pool's own tolerance pattern if that ever changes.
+        if (_difference(received, amount) > AAVE_RECEIPT_ROUNDING_TOLERANCE) {
+            revert UnexpectedReceipt(amount, received);
+        }
+    }
+
+    function _difference(uint256 a, uint256 b) internal pure returns (uint256) {
+        return a > b ? a - b : b - a;
     }
 
     function _vaultTransfer(address token, address recipient, uint256 amount) internal {
@@ -528,13 +591,27 @@ contract YieldCollectorModuleV2 {
     function _returnResiduals() internal {
         uint256 wethResidual = weth.balanceOf(address(this));
         if (wethResidual != 0) {
+            // WETH is a known-good ERC20; a failed transfer here is a genuine anomaly, so it
+            // stays reverting (safeTransfer) rather than being softened like the ETH leg below.
             address(weth).safeTransfer(address(smartVault), wethResidual);
             emit ResidualReturned(address(weth), wethResidual);
         }
         uint256 ethResidual = address(this).balance;
         if (ethResidual != 0) {
-            address(smartVault).safeTransferETH(ethResidual);
-            emit ResidualReturned(address(0), ethResidual);
+            // Deliberately non-reverting, unlike the WETH leg above: this balance can be credited
+            // by a SELFDESTRUCT-forced transfer, which sets address(this).balance directly without
+            // ever invoking receive(). That means this dust is not always something the module
+            // chose to accept, and the out-of-scope Splits SmartVault's exact accept/reject
+            // behavior for a bare ETH push is not something this module controls or can rely on.
+            // A vault that reverts on plain ETH pushes must not be able to brick every future
+            // collectBasePaints() call just by existing, so the sweep is attempted best-effort and
+            // any leftover dust is simply left in the module rather than bricking collection.
+            (bool success,) = address(smartVault).call{ value: ethResidual }("");
+            if (success) {
+                emit ResidualReturned(address(0), ethResidual);
+            } else {
+                emit ResidualStranded(address(0), ethResidual);
+            }
         }
     }
 
