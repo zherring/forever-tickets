@@ -1,0 +1,45 @@
+/* BasePaint brand tokens + self-hosted fonts. Prefixed --bp- so these can never collide with the
+   per-skin token sets (--tk-, --fl-, etc). Consumed today by the Golden Ticket skin and the app
+   shell/header; other skins are unaffected unless they opt in. */
+
+@font-face {
+  font-family: 'MEK Sans';
+  src: url('/fonts/MEKSans-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'MEK Sans';
+  src: url('/fonts/MEKSans-Italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'MEK Mono';
+  src: url('/fonts/MEK-Mono.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Roboto Mono';
+  src: url('/fonts/RobotoMono-Variable.ttf') format('truetype-variations');
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bp-blue: #0042E0;
+  --bp-blue-ui: #014BE5;
+  --bp-paper: #FFFCEE;
+  --bp-ink: #000000;
+  --bp-bg: #1e1e1e;
+  --bp-gold: #ffd951;
+
+  --bp-font-display: 'MEK Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --bp-font-mono: 'MEK Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --bp-font-ui: 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}

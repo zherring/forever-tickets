@@ -1,0 +1,14 @@
+.DS_Store
+node_modules/
+out/
+cache/
+broadcast/
+coverage/
+dist/
+.env
+.env.local
+*.log
+*.tsbuildinfo
+app/vite.config.js
+app/vite.config.d.ts
+app/public/dev-deployment.json

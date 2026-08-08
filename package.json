@@ -1,0 +1,29 @@
+{
+  "name": "basepaint-forever-collector",
+  "private": true,
+  "version": "0.1.0-beta.1",
+  "workspaces": [
+    "app",
+    "keeper"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace app && npm run build --workspace keeper",
+    "dev": "npm run dev --workspace app",
+    "keeper:once": "npm run once --workspace keeper",
+    "keeper:start": "npm run start --workspace keeper",
+    "splits": "splits",
+    "sim": "bash sim/run.sh"
+  },
+  "devDependencies": {
+    "@splits/splits-cli": "0.2.9"
+  },
+  "overrides": {
+    "incur": "0.3.13",
+    "viem": "2.55.11",
+    "vite": "7.3.6",
+    "ws": "8.21.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

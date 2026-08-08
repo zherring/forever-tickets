@@ -1,0 +1,648 @@
+/* THE GOLDEN TICKET — mobile-first, single-column skin over usePool()/useBurner(). Every rule is
+   scoped under .ticket-skin (never :root, never all:initial) so this file is safe to load
+   alongside sibling skins. Dark ink field + dot-grid texture (Vault's premium-dark surfaces) +
+   Roboto Mono / tabular-nums / small-caps micro-labels (Terminal's typographic discipline). Gold
+   is scoped to exactly: the golden ticket card, the Buy/Withdraw CTA inside it, and the active-tab
+   underline — nowhere else. */
+
+.ticket-skin {
+  --tk-bg: #08080a;
+  --tk-panel: #131316;
+  --tk-panel-2: #1a1a1f;
+  --tk-border: rgba(255, 255, 255, 0.09);
+  --tk-border-soft: rgba(255, 255, 255, 0.05);
+  --tk-text: #f3f3f0;
+  --tk-text-dim: #9d9da6;
+  --tk-text-faint: #6b6b74;
+  --tk-gold: #ffc72c;
+  --tk-gold-ink: #1a1204;
+  --tk-gold-soft: rgba(255, 199, 44, 0.12);
+  --tk-danger: #ff6b57;
+  --tk-radius: 20px;
+  --tk-radius-sm: 12px;
+  --tk-mono: var(--bp-font-mono);
+
+  box-sizing: border-box;
+  display: block;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background: var(--tk-bg);
+  color: var(--tk-text);
+  font-family: var(--bp-font-ui);
+  font-size: 16px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ticket-skin *,
+.ticket-skin *::before,
+.ticket-skin *::after {
+  box-sizing: border-box;
+  font-family: inherit;
+  color: inherit;
+}
+
+.ticket-skin .mono {
+  font-family: var(--tk-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket-skin button {
+  cursor: pointer;
+  border: 1px solid var(--tk-border);
+  background: var(--tk-panel-2);
+  color: var(--tk-text);
+  border-radius: var(--tk-radius-sm);
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+.ticket-skin button:hover:not(:disabled) { border-color: rgba(255, 255, 255, 0.25); }
+.ticket-skin button:active:not(:disabled) { transform: translateY(1px); }
+.ticket-skin button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.ticket-skin h1, .ticket-skin h2, .ticket-skin h3 { margin: 0; font-family: var(--bp-font-display); font-weight: 400; letter-spacing: -0.01em; }
+.ticket-skin p { margin: 0; }
+.ticket-skin ul { list-style: none; margin: 0; padding: 0; }
+.ticket-skin img { max-width: 100%; display: block; }
+.ticket-skin select, .ticket-skin input { font-family: inherit; color: inherit; }
+
+/* Subtle dot-grid texture, behind everything — Vault's signature background treatment. */
+.tk-dotgrid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 30% 0%, rgba(255, 199, 44, 0.05), transparent 42%),
+    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: auto, 22px 22px;
+}
+
+/* ---------------------------------------------------------------------- masthead */
+.tk-masthead {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 20px 20px;
+  background: transparent;
+  border-bottom: 1px solid var(--tk-border-soft);
+}
+.tk-wordmark { display: block; width: 90px; height: auto; color: #fff; }
+.tk-wallet { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--tk-text-dim); }
+.tk-wallet-addr { color: var(--tk-text-dim); }
+.tk-wallet-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tk-text-dim);
+  flex-shrink: 0;
+}
+.tk-wallet-balance { color: var(--tk-text); }
+
+/* ---------------------------------------------------------------------- column */
+.tk-column {
+  position: relative;
+  z-index: 2;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 18px 100px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+/* ---------------------------------------------------------------------- banners */
+.tk-banner {
+  padding: 10px 14px;
+  border-radius: var(--tk-radius-sm);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--tk-border);
+}
+.tk-banner-error { background: rgba(255, 107, 87, 0.09); border-color: rgba(255, 107, 87, 0.35); color: #ffb3a8; }
+.tk-banner-danger { background: rgba(255, 107, 87, 0.12); border-color: var(--tk-danger); color: #ffb3a8; font-weight: 600; }
+.tk-banner-ended { background: var(--tk-panel); color: var(--tk-text-dim); }
+.tk-banner-dismiss {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  padding: 2px 6px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* ---------------------------------------------------------------------- loading */
+.tk-loading {
+  min-height: 50vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--tk-text-dim);
+  font-size: 13px;
+}
+.tk-loading-spin {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--tk-border);
+  border-top-color: var(--tk-text-dim);
+  animation: tk-spin 0.9s linear infinite;
+}
+@keyframes tk-spin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------------- hero */
+.tk-hero { text-align: center; display: flex; flex-direction: column; gap: 12px; }
+.tk-hero-title {
+  font-size: clamp(26px, 7vw, 34px);
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+}
+.tk-thesis {
+  font-size: 13px;
+  color: var(--tk-text-dim);
+  max-width: 42ch;
+  margin: 0 auto;
+}
+
+/* ---------------------------------------------------------------------- golden ticket */
+.tk-ticket-wrap { display: flex; justify-content: center; }
+.tk-ticket {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  background: linear-gradient(165deg, var(--tk-gold), #f0ab00);
+  color: var(--tk-gold-ink);
+  border-radius: var(--tk-radius);
+  padding: 22px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  box-shadow: 0 24px 60px -18px rgba(255, 199, 44, 0.35), 0 10px 30px -14px rgba(0, 0, 0, 0.55);
+}
+.tk-ticket-notch {
+  position: absolute;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--tk-bg);
+  transform: translateY(-50%);
+}
+.tk-ticket-notch-left { left: -11px; }
+.tk-ticket-notch-right { right: -11px; }
+
+.tk-ticket-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+.tk-ticket-count {
+  font-family: var(--bp-font-mono);
+  font-size: clamp(40px, 12vw, 56px);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  margin-top: 6px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.tk-ticket-count span {
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+}
+.tk-ticket-sub { font-size: 13px; font-weight: 600; }
+.tk-ticket-sub strong { font-weight: 700; }
+.tk-ticket-breakdown {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.8;
+}
+.tk-ticket-breakdown-sep { opacity: 0.5; }
+
+.tk-ticket-perf {
+  width: 100%;
+  border-top: 2px dashed rgba(0, 0, 0, 0.28);
+  margin: 12px 0 4px;
+}
+
+.tk-ticket-note {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.tk-eligibility-note {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.tk-eligibility-note strong { font-weight: 700; }
+
+.tk-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+.tk-stepper button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  color: var(--tk-gold-ink);
+  font-weight: 700;
+}
+.tk-stepper span { min-width: 18px; font-weight: 700; }
+
+.tk-buy-btn {
+  margin-top: 8px;
+  width: 100%;
+  background: var(--tk-gold-ink);
+  color: var(--tk-gold);
+  border: none;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 14px 20px;
+  border-radius: 999px;
+}
+.tk-buy-btn:hover:not(:disabled) { filter: brightness(1.15); }
+.tk-withdraw-btn { background: var(--tk-gold-ink); color: var(--tk-gold); }
+
+/* ---------------------------------------------------------------------- how it works */
+.tk-how { display: flex; flex-direction: column; gap: 12px; }
+.tk-how-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tk-text-faint);
+}
+.tk-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.tk-stat-card {
+  background: var(--tk-panel);
+  border: 1px solid var(--tk-border-soft);
+  border-radius: var(--tk-radius-sm);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.tk-stat-value { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.tk-stat-caption { font-size: 12px; color: var(--tk-text-faint); line-height: 1.35; }
+
+/* ---------------------------------------------------------------------- tabs */
+.tk-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--tk-border-soft);
+}
+.ticket-skin button.tk-tab {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 10px 2px 12px;
+  margin-right: 26px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tk-text-faint);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.ticket-skin button.tk-tab:hover:not(:disabled) { border-color: transparent; }
+.ticket-skin button.tk-tab:active:not(:disabled) { transform: none; }
+.ticket-skin button.tk-tab.active {
+  color: var(--tk-text);
+  border-bottom-color: var(--tk-gold);
+}
+.ticket-skin button.tk-tab:hover:not(.active) { color: var(--tk-text-dim); }
+
+.tk-tab-body { min-height: 160px; }
+.tk-tab-empty { font-size: 13px; color: var(--tk-text-faint); padding: 20px 0; text-align: center; }
+.tk-tab-error {
+  font-size: 13px;
+  color: var(--tk-danger);
+  border: 1px solid rgba(255, 107, 87, 0.35);
+  background: rgba(255, 107, 87, 0.08);
+  border-radius: var(--tk-radius-sm);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+/* ---------------------------------------------------------------------- ledger tab */
+.tk-ledger { display: flex; flex-direction: column; gap: 2px; }
+.tk-ledger-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--tk-border-soft);
+  font-size: 12px;
+}
+.tk-ledger-row:last-child { border-bottom: none; }
+.tk-ledger-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--tk-text-faint);
+  flex-shrink: 0;
+}
+.tk-ledger-text { flex: 1; }
+.tk-ledger-time { color: var(--tk-text-faint); font-size: 12px; white-space: nowrap; }
+
+/* ---------------------------------------------------------------------- vault tab / apertures */
+.tk-vault-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+.tk-vault-cell {
+  background: var(--tk-panel);
+  border: 1px solid var(--tk-border-soft);
+  border-radius: var(--tk-radius-sm);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+.tk-vault-cell-sm { flex-direction: row; align-items: center; padding: 6px; }
+.tk-vault-cell-sm .tk-aperture { width: 40px; height: 40px; flex-shrink: 0; }
+.tk-vault-cell-caption { font-size: 12px; color: var(--tk-text-dim); letter-spacing: 0.03em; }
+
+/* Aperture: fixed-size sunken box, image never cropped (object-fit: contain, never cover).
+   image-rendering is conditional on scale via [data-scale]: thumbnails/hero downscale -> auto
+   (smooth downsample), full view upscale -> pixelated (hard edge). State never overlays the art —
+   only the caption/frame outside the aperture communicates state. */
+.tk-aperture {
+  position: relative;
+  background: var(--tk-panel-2);
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.tk-aperture img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: opacity 220ms ease;
+}
+.tk-aperture[data-scale="thumb"] img { image-rendering: auto; }
+.tk-aperture[data-scale="full"] img {
+  image-rendering: pixelated;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+}
+.tk-aperture-fallback {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(45deg, var(--tk-panel-2), var(--tk-panel-2) 6px, rgba(255, 255, 255, 0.03) 6px, rgba(255, 255, 255, 0.03) 12px);
+}
+.tk-aperture[data-state="loading"] .tk-aperture-fallback { animation: tk-shimmer 1.4s ease-in-out infinite; }
+@keyframes tk-shimmer { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+
+/* ---------------------------------------------------------------------- picks tab */
+.tk-picks { display: flex; flex-direction: column; gap: 22px; }
+.tk-picks-section { display: flex; flex-direction: column; gap: 10px; }
+.tk-picks-section h3 { font-size: 13px; color: var(--tk-text-dim); font-weight: 700; }
+
+.tk-pick-list { display: flex; flex-direction: column; gap: 8px; }
+.tk-pick {
+  border: 1px solid var(--tk-border-soft);
+  border-radius: var(--tk-radius-sm);
+  padding: 10px 12px;
+  background: var(--tk-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tk-pick.urgent { border-color: rgba(255, 255, 255, 0.3); border-width: 2px; }
+.tk-pick.expired { color: var(--tk-text-faint); }
+.tk-pick.spent { opacity: 0.6; }
+.tk-pick-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.tk-pick-expand {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid var(--tk-border);
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.tk-pick-note { font-size: 12px; color: var(--tk-text-dim); line-height: 1.45; }
+.tk-pick-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.tk-claimable-line { font-size: 18px; font-weight: 700; }
+
+.ticket-skin input[type="checkbox"] {
+  appearance: auto;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  flex: 0 0 auto;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  accent-color: var(--tk-gold);
+  cursor: pointer;
+}
+
+.tk-ticket-mini-list { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.tk-ticket-mini-list li {
+  border: 1px solid var(--tk-border-soft);
+  border-radius: var(--tk-radius-sm);
+  background: var(--tk-panel);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.tk-ticket-mini-list li:hover { border-color: var(--tk-border); }
+.tk-ticket-mini-list li.is-selected {
+  border-color: var(--tk-gold);
+  background: var(--tk-gold-soft);
+}
+.tk-ticket-mini-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.tk-ticket-mini-list label > span { white-space: nowrap; }
+.tk-ticket-mini-list .tk-status-dim,
+.tk-ticket-mini-list .tk-status-active {
+  margin-left: auto;
+}
+.tk-ticket-mini-list .tk-status-dim { color: var(--tk-text-dim); }
+.tk-ticket-mini-list .tk-status-active { color: var(--tk-gold); font-weight: 700; }
+
+.tk-secondary-btn { background: transparent; }
+
+.tk-refund-block {
+  border: 1px solid var(--tk-border);
+  background: var(--tk-panel-2);
+  border-radius: var(--tk-radius-sm);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tk-refund-block p { font-size: 12px; color: var(--tk-text-dim); line-height: 1.5; }
+.tk-refund-block-btn { background: var(--tk-panel); border-color: var(--tk-border); }
+
+.tk-fairness { border-top: 1px solid var(--tk-border-soft); padding-top: 18px; }
+.tk-fairness-copy { font-size: 12px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.5; color: var(--tk-text-dim); }
+.tk-fairness-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.tk-fairness-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  border: 1px solid var(--tk-border-soft);
+  border-radius: var(--tk-radius-sm);
+  padding: 8px 10px;
+}
+.tk-fairness-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--tk-text-faint);
+}
+
+/* ---------------------------------------------------------------------- full-view modal */
+.tk-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.tk-modal {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: var(--tk-panel);
+  border: 1px solid var(--tk-border);
+  border-radius: var(--tk-radius);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tk-modal-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tk-modal .tk-aperture { aspect-ratio: 1 / 1; width: 100%; }
+.tk-modal-caption { font-size: 12px; color: var(--tk-text-dim); text-align: center; }
+.tk-modal-note { font-size: 12px; color: var(--tk-text-faint); text-align: center; }
+.tk-modal-claim { display: flex; flex-direction: column; gap: 10px; }
+.tk-pick-select {
+  background: var(--tk-panel-2);
+  border: 1px solid var(--tk-border);
+  border-radius: var(--tk-radius-sm);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.tk-claim-confirm { display: flex; flex-direction: column; gap: 12px; }
+.tk-claim-confirm p { font-size: 13px; line-height: 1.5; }
+.tk-claim-confirm-actions { display: flex; gap: 10px; }
+.tk-claim-confirm-actions button { flex: 1; }
+
+/* ---------------------------------------------------------------------- dev toolbar */
+.tk-devbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 6px 10px;
+  background: rgba(8, 8, 10, 0.94);
+  backdrop-filter: blur(6px);
+  border-top: 1px solid var(--tk-border-soft);
+}
+.tk-dev-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--tk-text-faint);
+  border: 1px solid var(--tk-border);
+  border-radius: 4px;
+  padding: 2px 5px;
+  flex-shrink: 0;
+}
+.tk-devbar button { font-size: 12px; padding: 4px 8px; flex-shrink: 0; }
+.tk-dev-busy { font-size: 12px; color: var(--tk-text-dim); margin-left: 4px; white-space: nowrap; }
+
+/* ---------------------------------------------------------------------- responsive */
+@media (min-width: 560px) {
+  .tk-column { padding-top: 32px; padding-left: 28px; padding-right: 28px; gap: 32px; }
+  /* Tablet and up: the four "how it works" stats read as one row, as drawn in the wireframe. */
+  .tk-stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .tk-ticket { max-width: 460px; padding: 28px 30px 30px; }
+}
+@media (max-width: 380px) {
+  .tk-stat-grid { grid-template-columns: 1fr 1fr; }
+  .tk-ticket { padding: 18px 18px 20px; }
+}

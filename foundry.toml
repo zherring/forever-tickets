@@ -1,0 +1,23 @@
+# foundry-version: v1.5.1 (pinned in .github/workflows/ci.yml; keep in sync)
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+cache_path = "cache"
+solc_version = "0.8.24"
+optimizer = true
+optimizer_runs = 10_000
+evm_version = "cancun"
+
+[profile.ci]
+fuzz = { runs = 2_000 }
+invariant = { runs = 500, depth = 64, fail_on_revert = false }
+
+[fmt]
+line_length = 110
+tab_width = 4
+bracket_spacing = true
+
+[rpc_endpoints]
+base = "${BASE_RPC_URL}"

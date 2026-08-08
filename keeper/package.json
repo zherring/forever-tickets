@@ -1,0 +1,19 @@
+{
+  "name": "forever-collector-keeper",
+  "private": true,
+  "version": "0.1.0-beta.1",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "once": "tsx src/index.ts --once",
+    "start": "tsx src/index.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.2.1",
+    "tsx": "4.20.3",
+    "typescript": "5.9.2"
+  },
+  "dependencies": {
+    "viem": "2.55.11"
+  }
+}
