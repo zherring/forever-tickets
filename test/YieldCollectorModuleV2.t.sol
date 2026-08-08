@@ -220,6 +220,149 @@ contract YieldCollectorModuleV2Test is TestBaseV2 {
         assertEq(weth.balanceOf(address(vault)) - module.testYieldOutstanding(), 5 ether);
     }
 
+    /// @dev M-01 regression: an external, unrelated caller front-runs collectBasePaints by
+    ///      invoking pool.harvestEscrowYield() directly. Pre-fix, that harvest's WETH is counted
+    ///      by neither founderYield() nor creditedTestYield() nor pool.availableEscrowYield()
+    ///      (the module's own same-call harvest delta is zero), so quoteCollection() returns zero
+    ///      editions and collectBasePaints() reverts NoAffordableEdition forever on otherwise
+    ///      spendable yield. Post-fix, escrowYieldOutstanding()/creditedEscrowYield() pick it up
+    ///      via the pool's cumulativeEscrowHarvested ledger regardless of who harvested it.
+    function testFrontRunHarvestIsNeutralized() public {
+        _bookTenEtherPrincipal();
+        _buyTicket(alice, 1);
+        aavePool.accrue{ value: 0.0026 ether }(address(pool));
+        vault.ownerCall(
+            address(module),
+            0,
+            abi.encodeCall(module.setOperationalLimits, (uint256(0.026 ether), uint256(5)))
+        );
+        vault.ownerCall(address(module), 0, abi.encodeCall(module.unpauseCollection, ()));
+
+        // Bob has nothing to do with the module or the vault; he just calls the permissionless
+        // pool function directly, ahead of any module collection.
+        vm.prank(bob);
+        uint256 harvested = pool.harvestEscrowYield();
+        assertEq(harvested, 0.0026 ether);
+        assertEq(pool.availableEscrowYield(), 0);
+
+        assertEq(module.escrowYieldOutstanding(), 0.0026 ether);
+        assertEq(module.creditedEscrowYield(), 0.0026 ether);
+        assertGt(module.quoteCollection().editions, 0);
+
+        YieldCollectorModuleV2.CollectionQuote memory quote = module.collectBasePaints();
+        assertEq(quote.editions, 1);
+        assertEq(quote.mintCost, 0.0026 ether);
+        assertEq(module.cumulativeEscrowSpent(), 0.0026 ether);
+        assertEq(module.escrowYieldOutstanding(), 0);
+        uint256 day = basePaint.today() - 1;
+        assertEq(pool.inventory(day), 1);
+    }
+
+    /// @dev M-01 regression: a single harvest can cover more than one collection's mintCost. The
+    ///      excess must remain credited (not stranded) and be spendable on a later collection,
+    ///      with no further accrual needed.
+    function testOverHarvestCarriesOverToNextCollection() public {
+        _bookTenEtherPrincipal();
+        _buyTicket(alice, 1);
+        aavePool.accrue{ value: 0.0026 ether * 2 }(address(pool));
+        vault.ownerCall(
+            address(module),
+            0,
+            abi.encodeCall(module.setOperationalLimits, (uint256(0.026 ether), uint256(1)))
+        );
+        vault.ownerCall(address(module), 0, abi.encodeCall(module.unpauseCollection, ()));
+
+        YieldCollectorModuleV2.CollectionQuote memory quote = module.collectBasePaints();
+        assertEq(quote.editions, 1);
+        assertEq(quote.mintCost, 0.0026 ether);
+
+        // The harvest pulled the full 0.0052 ether of escrow yield in one shot (harvestEscrowYield
+        // always harvests everything available); only 0.0026 ether was spendable this collection
+        // because maxEditions == 1. The rest must still be credited, not stranded.
+        assertEq(pool.availableEscrowYield(), 0);
+        assertEq(module.escrowYieldOutstanding(), 0.0026 ether);
+        assertEq(module.creditedEscrowYield(), 0.0026 ether);
+
+        _resolvePendingDraw();
+        vm.warp(block.timestamp + 24 hours);
+
+        // No new accrual: the leftover escrow credit alone funds the next collection.
+        YieldCollectorModuleV2.CollectionQuote memory quote2 = module.collectBasePaints();
+        assertEq(quote2.editions, 1);
+        assertEq(module.escrowYieldOutstanding(), 0);
+        assertEq(module.cumulativeEscrowSpent(), 0.0052 ether);
+    }
+
+    /// @dev Regression on the prior critical fix, extended to the harvest/credit interplay this
+    ///      change introduces: parked WETH must remain untouched no matter how test credit and a
+    ///      (possibly front-run) escrow harvest combine to fund a collection.
+    function testParkedWethNeverSpendableAcrossHarvestAndTestCredit() public {
+        _bookTenEtherPrincipal();
+        _buyTicket(alice, 1);
+
+        // Unrelated WETH parked in the vault (e.g. an unwound Aave position) must remain inert.
+        weth.mint(address(vault), 5 ether);
+
+        aavePool.accrue{ value: 0.0026 ether }(address(pool));
+        vault.ownerCall(address(module), 0.0026 ether, abi.encodeCall(module.depositTestYieldETH, ()));
+        vault.ownerCall(
+            address(module),
+            0,
+            abi.encodeCall(module.setOperationalLimits, (uint256(0.026 ether), uint256(5)))
+        );
+        vault.ownerCall(address(module), 0, abi.encodeCall(module.unpauseCollection, ()));
+
+        // A third party front-runs the harvest before the module ever calls collectBasePaints.
+        vm.prank(bob);
+        pool.harvestEscrowYield();
+
+        uint256 parkedBefore =
+            weth.balanceOf(address(vault)) - module.testYieldOutstanding() - module.escrowYieldOutstanding();
+        assertEq(parkedBefore, 5 ether);
+
+        module.collectBasePaints();
+
+        // Both credited ledgers end up fully spent (0.0026 escrow + 0.0026 test = 0.0052 exactly
+        // covers a 2-edition, 0.0052 ether mint); either way, parked WETH cannot have moved.
+        assertEq(module.testYieldOutstanding(), 0);
+        assertEq(module.escrowYieldOutstanding(), 0);
+        uint256 parkedAfter =
+            weth.balanceOf(address(vault)) - module.testYieldOutstanding() - module.escrowYieldOutstanding();
+        assertEq(parkedAfter, 5 ether);
+        assertEq(weth.balanceOf(address(vault)), 5 ether);
+    }
+
+    /// @dev Attribution correctness: a mixed escrow+test funded collection must decrement each
+    ///      ledger by exactly the amount attributed to it under the documented order (escrow
+    ///      first, then test), leaving the rest outstanding.
+    function testMixedEscrowAndTestYieldAttributionDecrementsBothLedgersExactly() public {
+        _bookTenEtherPrincipal();
+        _buyTicket(alice, 1);
+
+        vault.ownerCall(address(module), 0.002 ether, abi.encodeCall(module.depositTestYieldETH, ()));
+        aavePool.accrue{ value: 0.001 ether }(address(pool));
+        vault.ownerCall(
+            address(module),
+            0,
+            abi.encodeCall(module.setOperationalLimits, (uint256(0.026 ether), uint256(5)))
+        );
+        vault.ownerCall(address(module), 0, abi.encodeCall(module.unpauseCollection, ()));
+
+        assertEq(module.testYieldOutstanding(), 0.002 ether);
+        assertEq(module.escrowYieldOutstanding(), 0); // not yet harvested
+
+        YieldCollectorModuleV2.CollectionQuote memory quote = module.collectBasePaints();
+        assertEq(quote.editions, 1);
+        assertEq(quote.mintCost, 0.0026 ether);
+
+        // Escrow credit (0.001 ether, harvested in-call) is attributed first and fully spent; the
+        // remaining 0.0016 ether of the mint cost comes from test credit.
+        assertEq(module.cumulativeEscrowSpent(), 0.001 ether);
+        assertEq(module.escrowYieldOutstanding(), 0);
+        assertEq(module.cumulativeTestYieldSpent(), 0.0016 ether);
+        assertEq(module.testYieldOutstanding(), 0.0004 ether);
+    }
+
     function testPrincipalETHUsesExactAaveReceipt() public {
         vault.ownerCall(address(module), 2 ether, abi.encodeCall(module.depositPrincipalETH, ()));
         assertEq(module.principalFloor(), 2 ether);

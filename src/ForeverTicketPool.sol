@@ -575,6 +575,12 @@ contract ForeverTicketPool is IERC1155Receiver {
     // Yield
     // ---------------------------------------------------------------------
 
+    /// @notice Cumulative escrow yield ever harvested to the SmartVault, regardless of caller.
+    ///         Lets YieldCollectorModuleV2 credit escrow yield harvested out-of-band (e.g. by a
+    ///         permissionless caller front-running collectBasePaints) instead of losing track of
+    ///         it the moment it lands as vault-liquid WETH.
+    uint256 public cumulativeEscrowHarvested;
+
     function availableEscrowYield() public view returns (uint256) {
         uint256 balance = aWeth.balanceOf(address(this));
         uint256 reserved = totalTicketPrincipal + totalClaimablePrincipal + roundingReserveFloor;
@@ -587,6 +593,7 @@ contract ForeverTicketPool is IERC1155Receiver {
         if (amount == 0) return 0;
         uint256 withdrawn = aavePool.withdraw(address(weth), amount, smartVault);
         if (withdrawn != amount) revert UnexpectedReceipt(amount, withdrawn);
+        cumulativeEscrowHarvested += withdrawn;
         _assertSolvent();
         emit EscrowYieldHarvested(smartVault, amount);
     }
