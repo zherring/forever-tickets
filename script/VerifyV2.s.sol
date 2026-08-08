@@ -18,7 +18,7 @@ interface VmVerify {
 
 /// @notice Post-deployment readback verifier for the v2 lottery system (audit finding M7).
 /// @dev Read-only: every check is a view call over already-deployed contracts, no broadcast.
-///      Meant to be run after the full ops runbook (docs/12_LOTTERY_POOL_SPEC.md §8) — pool
+///      Meant to be run after the full ops runbook (docs/SPEC.md §8) — pool
 ///      deploy, module deploy, `authorizeModule`, `fundRoundingReserve`, `enableModule`,
 ///      principal funding, `setOperationalLimits` — not immediately after DeployV2.s.sol alone,
 ///      since several of the checks below (operational limits, principal floor) are only
@@ -181,7 +181,7 @@ contract VerifyV2 {
         uint256 vaultAWeth = module.aWeth().balanceOf(smartVaultAddr);
         allPassed = _checkNonZero("module.principalFloor() != 0", floor) && allPassed;
         // DeployV2.s.sol does not fund the principal floor itself (that is a separate,
-        // operator-timed SmartVault call, §8 step in docs/12_LOTTERY_POOL_SPEC.md), so there is
+        // operator-timed SmartVault call, §8 step in docs/SPEC.md), so there is
         // no fixed "expected funding constant" to check the floor against here. What IS always
         // checkable, and is the exact invariant the module itself enforces on every state
         // change (`_requireFloorCovered`), is that the recorded floor never exceeds the vault's

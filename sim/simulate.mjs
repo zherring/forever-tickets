@@ -3,7 +3,7 @@
 // Runs the real, compiled contracts against a local Anvil fork of Base mainnet, deploys them
 // via a MockSmartVault stand-in (see sim/README.md for why), and fast-forwards through a
 // multi-week lifecycle with organically-mined blocks so blockhash() randomness is real, not
-// cheated. See docs/12_LOTTERY_POOL_SPEC.md for the mechanism this validates against real Aave
+// cheated. See docs/SPEC.md for the mechanism this validates against real Aave
 // v3, WETH, BasePaint and BasePaintRewards contracts.
 //
 // Usage: BASE_RPC_URL=<rpc> node sim/simulate.mjs   (normally invoked via sim/run.sh)

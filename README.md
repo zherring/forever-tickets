@@ -17,7 +17,7 @@ this capped beta: blockhash randomness, and open ticket supply — both bounded 
 
 ## Documentation
 
-[`docs/12_LOTTERY_POOL_SPEC.md`](docs/12_LOTTERY_POOL_SPEC.md) is the normative spec for
+[`docs/SPEC.md`](docs/SPEC.md) is the normative spec for
 `ForeverTicketPool` / `YieldCollectorModuleV2`: flat-price, non-transferable, capped-supply tickets
 pool Aave-farmed principal, and pooled yield mints BasePaints into a shared vault where every mint
 draws one 14-day, use-it-or-lose-it "pick" redeemable against any banked canvas.
@@ -173,5 +173,5 @@ The pool is unaudited and unlaunched. A mainnet deployment proceeds by staged, s
 authorization, never by treating a fork as the launch. No custody configuration can proceed without
 owner-scoped Splits credentials, RPC/deployer credentials, an approved exact principal, hosting
 destinations, and a funded keeper address. See
-[`docs/12_LOTTERY_POOL_SPEC.md`](docs/12_LOTTERY_POOL_SPEC.md) for the normative mechanism — the
+[`docs/SPEC.md`](docs/SPEC.md) for the normative mechanism — the
 commands above are the mechanics, not the authorization gates.
