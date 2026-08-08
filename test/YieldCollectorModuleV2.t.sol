@@ -9,6 +9,7 @@ import {
     MockAToken,
     MockAavePool,
     MockBasePaint,
+    MockRejectingSmartVault,
     MockRewards,
     MockSmartVault,
     MockWETH
@@ -590,6 +591,97 @@ contract YieldCollectorModuleV2Test is TestBaseV2 {
         vault.disableModule(address(module));
         vm.expectRevert(YieldCollectorModuleV2.ModuleDisabled.selector);
         module.collectBasePaints();
+    }
+
+    /// @dev Normal-path regression for the audit-581 fix: a raw ETH residual (modeled here via
+    ///      vm.deal, which sets address(this).balance directly without ever invoking receive() —
+    ///      exactly what a SELFDESTRUCT-forced transfer would do) must still be swept to a vault
+    ///      that accepts a plain ETH push, exactly as before the fix below.
+    function testForcedEthResidualIsSweptWhenVaultAcceptsEth() public {
+        _activateWithYield(0.0026 ether, 0.026 ether, 5);
+
+        vm.deal(address(module), 1);
+        uint256 vaultBalanceBefore = address(vault).balance;
+
+        YieldCollectorModuleV2.CollectionQuote memory quote = module.collectBasePaints();
+
+        assertEq(quote.editions, 1);
+        assertEq(address(module).balance, 0);
+        assertEq(address(vault).balance, vaultBalanceBefore + 1);
+    }
+
+    /// @dev Audit-581 (LeftClaw #581) regression: YieldCollectorModuleV2.receive() correctly
+    ///      rejects ETH from any sender other than WETH, but a SELFDESTRUCT-forced transfer
+    ///      credits address(this).balance at the EVM level WITHOUT ever invoking receive() —
+    ///      modeled here via vm.deal, which has exactly that balance-only-credit effect.
+    ///      Pre-fix, _returnResiduals swept the ETH balance unconditionally via
+    ///      SafeTransferLib.safeTransferETH, which reverts the whole collectBasePaints() call if
+    ///      the vault won't accept a bare `.call{value}("")` — bricking every future collection
+    ///      forever. Post-fix, the sweep is best-effort: collection must still succeed and the
+    ///      stranded wei must remain in the module rather than reverting.
+    function testForcedEthResidualDoesNotBrickCollectionWhenVaultRejectsEth() public {
+        MockWETH weth2 = new MockWETH();
+        MockAToken aWeth2 = new MockAToken(address(weth2));
+        MockAavePool aavePool2 = new MockAavePool(weth2, aWeth2);
+        aWeth2.setPool(address(aavePool2));
+        MockBasePaint basePaint2 = new MockBasePaint();
+        MockRewards rewards2 = new MockRewards(basePaint2);
+        MockRejectingSmartVault rejectingVault = new MockRejectingSmartVault();
+        ForeverTicketPool pool2 = new ForeverTicketPool(
+            address(rejectingVault),
+            address(basePaint2),
+            address(rewards2),
+            address(weth2),
+            address(aWeth2),
+            address(aavePool2)
+        );
+        YieldCollectorModuleV2 module2 = new YieldCollectorModuleV2(
+            address(rejectingVault),
+            address(weth2),
+            address(aWeth2),
+            address(aavePool2),
+            address(basePaint2),
+            address(rewards2),
+            address(pool2),
+            guardian
+        );
+
+        rejectingVault.enableModule(address(module2));
+        rejectingVault.ownerCall(address(pool2), 0, abi.encodeCall(pool2.authorizeModule, (address(module2))));
+        vm.deal(address(rejectingVault), 100 ether);
+
+        rejectingVault.ownerCall(address(module2), 10 ether, abi.encodeCall(module2.depositPrincipalETH, ()));
+        if (pool2.roundingReserveFloor() == 0) {
+            rejectingVault.ownerCall(address(pool2), 1 gwei, abi.encodeCall(pool2.fundRoundingReserve, ()));
+        }
+        uint256 price = pool2.ticketPrice();
+        vm.prank(alice);
+        pool2.buyTickets{ value: price }(1);
+
+        rejectingVault.ownerCall(
+            address(module2), 0.0026 ether, abi.encodeCall(module2.depositTestYieldETH, ())
+        );
+        rejectingVault.ownerCall(
+            address(module2),
+            0,
+            abi.encodeCall(module2.setOperationalLimits, (uint256(0.026 ether), uint256(5)))
+        );
+        rejectingVault.ownerCall(address(module2), 0, abi.encodeCall(module2.unpauseCollection, ()));
+
+        // Model the selfdestruct-forced credit: sets balance directly, bypassing receive().
+        vm.deal(address(module2), 1);
+        uint256 rejectingVaultBalanceBefore = address(rejectingVault).balance;
+
+        YieldCollectorModuleV2.CollectionQuote memory quote = module2.collectBasePaints();
+
+        // Collection still succeeds: the edition was minted despite the stranded dust.
+        assertEq(quote.editions, 1);
+        uint256 day = basePaint2.today() - 1;
+        assertEq(pool2.inventory(day), 1);
+
+        // The forced wei is left behind in the module rather than bricking the sweep/collection.
+        assertEq(address(module2).balance, 1);
+        assertEq(address(rejectingVault).balance, rejectingVaultBalanceBefore);
     }
 
     function testYieldBreakdownIncludesPoolEscrowYield() public {

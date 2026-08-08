@@ -319,6 +319,64 @@ contract MockSmartVault is IERC1155Receiver {
     receive() external payable { }
 }
 
+/// @notice Same wiring as MockSmartVault, but deliberately has no payable receive/fallback, so a
+///         bare `.call{value}("")` (e.g. YieldCollectorModuleV2's ETH residual sweep) reverts.
+///         Used to prove a module cannot be bricked by a vault that won't accept a plain ETH push.
+contract MockRejectingSmartVault is IERC1155Receiver {
+    mapping(address => bool) public isModuleEnabled;
+
+    function enableModule(address module) external {
+        isModuleEnabled[module] = true;
+    }
+
+    function disableModule(address module) external {
+        isModuleEnabled[module] = false;
+    }
+
+    function executeFromModule(Call[] calldata calls) external {
+        require(isModuleEnabled[msg.sender], "module disabled");
+        for (uint256 i; i < calls.length; ++i) {
+            (bool success, bytes memory result) = calls[i].target.call{ value: calls[i].value }(calls[i].data);
+            if (!success) {
+                assembly ("memory-safe") {
+                    revert(add(result, 0x20), mload(result))
+                }
+            }
+        }
+    }
+
+    function ownerCall(address target, uint256 value, bytes calldata data)
+        external
+        returns (bytes memory result)
+    {
+        bool success;
+        (success, result) = target.call{ value: value }(data);
+        if (!success) {
+            assembly ("memory-safe") {
+                revert(add(result, 0x20), mload(result))
+            }
+        }
+    }
+
+    function onERC1155Received(address, address, uint256, uint256, bytes calldata)
+        external
+        pure
+        returns (bytes4)
+    {
+        return IERC1155Receiver.onERC1155Received.selector;
+    }
+
+    function onERC1155BatchReceived(address, address, uint256[] calldata, uint256[] calldata, bytes calldata)
+        external
+        pure
+        returns (bytes4)
+    {
+        return IERC1155Receiver.onERC1155BatchReceived.selector;
+    }
+
+    // Deliberately no receive()/fallback(): a plain ETH push reverts with no data.
+}
+
 contract MockArtRecipient is IERC1155Receiver {
     function onERC1155Received(address, address, uint256, uint256, bytes calldata)
         external

@@ -87,6 +87,10 @@ contract YieldCollectorModuleV2 {
     event OperationalLimitsUpdated(uint256 maxAmount, uint256 maxEditions);
     event BasePaintsCollected(address indexed caller, uint256 indexed day, uint256 editions, uint256 wethSpent);
     event ResidualReturned(address indexed asset, uint256 amount);
+    /// @dev Emitted instead of ResidualReturned when the raw-ETH sweep in _returnResiduals is
+    ///      soft-failed (see the comment there) so ops/monitoring can observe stranded dust that
+    ///      never made it back to the vault.
+    event ResidualStranded(address indexed asset, uint256 amount);
 
     error Unauthorized();
     error InvalidAddress();
@@ -473,13 +477,27 @@ contract YieldCollectorModuleV2 {
     function _returnResiduals() internal {
         uint256 wethResidual = weth.balanceOf(address(this));
         if (wethResidual != 0) {
+            // WETH is a known-good ERC20; a failed transfer here is a genuine anomaly, so it
+            // stays reverting (safeTransfer) rather than being softened like the ETH leg below.
             address(weth).safeTransfer(address(smartVault), wethResidual);
             emit ResidualReturned(address(weth), wethResidual);
         }
         uint256 ethResidual = address(this).balance;
         if (ethResidual != 0) {
-            address(smartVault).safeTransferETH(ethResidual);
-            emit ResidualReturned(address(0), ethResidual);
+            // Deliberately non-reverting, unlike the WETH leg above: this balance can be credited
+            // by a SELFDESTRUCT-forced transfer, which sets address(this).balance directly without
+            // ever invoking receive(). That means this dust is not always something the module
+            // chose to accept, and the out-of-scope Splits SmartVault's exact accept/reject
+            // behavior for a bare ETH push is not something this module controls or can rely on.
+            // A vault that reverts on plain ETH pushes must not be able to brick every future
+            // collectBasePaints() call just by existing, so the sweep is attempted best-effort and
+            // any leftover dust is simply left in the module rather than bricking collection.
+            (bool success,) = address(smartVault).call{ value: ethResidual }("");
+            if (success) {
+                emit ResidualReturned(address(0), ethResidual);
+            } else {
+                emit ResidualStranded(address(0), ethResidual);
+            }
         }
     }
 
