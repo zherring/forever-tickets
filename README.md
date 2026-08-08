@@ -1,6 +1,6 @@
 # BasePaint Forever Ticket Pool
 
-An unaudited, compressed, founder-operated Base mainnet experiment: a flat-price, non-transferable,
+A compressed, founder-operated Base mainnet experiment: a flat-price, non-transferable,
 capped-supply ticket pool that farms Aave WETH yield and spends it permissionlessly collecting
 BasePaint. Every mint draws one 14-day, use-it-or-lose-it "pick" redeemable against any banked
 canvas in a shared vault, so exposure to the BasePaint collection is pooled and yield-paced rather
@@ -38,13 +38,15 @@ and [Splits SmartVault source](https://github.com/0xSplits/splits-contracts-mono
 | Aave v3 Pool | [`0xA238…d1c5`](https://basescan.org/address/0xA238Dd80C259a72e81d7e4664a9801593F98d1c5) |
 | Aave v3 aWETH | [`0xD4a0…8bb7`](https://basescan.org/address/0xD4a0e0b9149BCee3C920d2E00b5dE09138fd8bb7) |
 
-The pool is unaudited and unlaunched; there is no deployed mainnet instance yet.
+The pool is unlaunched; there is no deployed mainnet instance yet. It has been externally
+reviewed with findings remediated or explicitly accepted (see Provenance above); an independent
+human audit of the final commit is still required before it accepts deposits.
 
 ## Workspace
 
 ```text
 src/        Solidity contracts and live interfaces
-test/       unit, fuzz, invariant, mock-integration, and opt-in Base fork tests
+test/       unit, fuzz, invariant, and mock-integration tests
 script/     Foundry deployment
 app/        React/Vite operator and collector interface
 keeper/     unprivileged quote-and-collect process
@@ -58,11 +60,11 @@ docs/       normative specification
 | Requirement | Why | Install |
 |---|---|---|
 | [Foundry](https://book.getfoundry.sh/getting-started/installation) (`forge`, `anvil`) | contracts, tests, deploys, local fork | `curl -L https://foundry.paradigm.xyz \| bash && foundryup` |
-| Node `>=22` | app, keeper, economics, sim drivers | `nvm install 22` |
+| Node `>=22` | app, keeper, sim drivers | `nvm install 22` |
 | A Base mainnet RPC URL | fork tests, local dev fork, deploys, keeper | any provider; the public `https://mainnet.base.org` rate-limits forks |
 
 The Solidity build has **no external dependencies** — no `lib/`, no submodules, no `forge install`.
-`src/interfaces/` and `test/utils/TestBase.sol` are vendored in-repo, so `forge build` works on a
+`src/interfaces/` and `test/utils/TestBaseV2.sol` are vendored in-repo, so `forge build` works on a
 fresh clone.
 
 ```sh
@@ -77,12 +79,6 @@ cp .env.example .env
 forge build
 forge test --offline -vv                 # unit, fuzz, invariant, mock-integration — no network
 FOUNDRY_PROFILE=ci forge test --offline  # heavier fuzz/invariant runs
-```
-
-Live Base fork tests are opt-in and **skip** (never falsely pass) when `BASE_RPC_URL` is unset:
-
-```sh
-BASE_RPC_URL=https://your-base-rpc forge test --match-path test/BaseMainnetFork.t.sol -vv
 ```
 
 ### Frontend: local dev fork (the path that needs no addresses or wallet)
@@ -141,13 +137,9 @@ npm run keeper:start    # poll loop
 | `KEEPER_MIN_BALANCE_ETH` | no | `0.0003` |
 | `KEEPER_MAX_BALANCE_ETH` | no | `0.02` |
 
-### Economics and the compressed-time simulation
+### Simulation
 
 ```sh
-npm run economics            # main model run
-npm run economics:verify     # verification against recorded fixtures
-npm run economics:test
-npm run economics:sensitivity
 BASE_RPC_URL=https://your-base-rpc npm run sim   # ~2 min Anvil-fork v2 lottery simulation
 ```
 
@@ -169,8 +161,9 @@ SMART_VAULT=0x… POOL=0x… PAUSE_GUARDIAN=0x… \
   forge script script/DeployV2.s.sol:DeployModuleV2 --rpc-url $BASE_RPC_URL --broadcast
 ```
 
-The pool is unaudited and unlaunched. A mainnet deployment proceeds by staged, small-value
-authorization, never by treating a fork as the launch. No custody configuration can proceed without
+The pool is unlaunched, and an independent human audit of the final commit is still required
+before it accepts deposits (see Provenance above). A mainnet deployment proceeds by staged,
+small-value authorization, never by treating a fork as the launch. No custody configuration can proceed without
 owner-scoped Splits credentials, RPC/deployer credentials, an approved exact principal, hosting
 destinations, and a funded keeper address. See
 [`docs/SPEC.md`](docs/SPEC.md) for the normative mechanism — the

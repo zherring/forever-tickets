@@ -2,11 +2,13 @@
 
 **Status:** normative description of the shipped `v2-lottery` branch contracts. Unlaunched:
 nothing here is deployed to Base mainnet. v1 (`ForeverCollectorPass` / `YieldCollectorModule`,
-tag `v1.0.0`) remains the live, deployed system; see the [documentation precedence](../README.md#documentation-precedence)
-list for how v1's docs relate to each other. This document does the same job for v2: it
-describes what `src/ForeverTicketPool.sol`, `src/YieldCollectorModuleV2.sol`,
+tagged `v1.0.0`) predates this public repo and is not present in this tree — see
+`docs/DECISIONS.md` (Provenance) for how it relates to v2. This document does the same job
+for v2: it describes what `src/ForeverTicketPool.sol`, `src/YieldCollectorModuleV2.sol`,
 `src/interfaces/PoolInterfaces.sol`, and `script/DeployV2.s.sol` actually do, not an earlier
-design draft. Unaudited, compressed, founder-operated.
+design draft. Compressed, founder-operated; externally reviewed with findings remediated or
+accepted (see `docs/DECISIONS.md`) — an independent human audit of the final commit is still
+required before it accepts deposits.
 
 ## 1. Purpose and mechanism overview
 
@@ -364,11 +366,11 @@ editions/year ≈ (pool ticket principal + founder floor principal) × APY / 0.0
 ```
 
 (0.0026 ETH stands in for BasePaint's approximate per-edition open-mint price.) This is the same
-shape as v1's yield-to-editions relationship (§7 of `06_PASS_MECHANISM.md`), extended to add the
-pool's own ticket principal as a second source of yield-generating capital alongside the founder
-SmartVault's floor. The rows below hold the founder floor at `10 ETH` — the same staged founder
-input v1's mainnet runbook uses (`09_BASE_MAINNET_RUNBOOK.md`) — purely as an illustrative
-anchor, not a v2 commitment:
+shape as v1's yield-to-editions relationship (from v1's now-retired mechanism doc — see
+`docs/DECISIONS.md`), extended to add the pool's own ticket principal as a second source of
+yield-generating capital alongside the founder SmartVault's floor. The rows below hold the
+founder floor at `10 ETH` — the same staged founder input v1's mainnet runbook used (also
+retired — see `docs/DECISIONS.md`) — purely as an illustrative anchor, not a v2 commitment:
 
 | Pool ticket principal | 1% APY | 2% APY | 4% APY |
 |---:|---:|---:|---:|

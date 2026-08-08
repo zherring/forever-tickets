@@ -101,7 +101,7 @@ export const poolAbi = [
     type: 'function', name: 'pendingDraw', stateMutability: 'view', inputs: [],
     outputs: [
       { name: 'createdAt', type: 'uint64' }, { name: 'revealBlock', type: 'uint64' },
-      { name: 'editions', type: 'uint32' },
+      { name: 'editions', type: 'uint32' }, { name: 'reArms', type: 'uint16' },
     ],
   },
   { type: 'function', name: 'latestPickExpiry', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] },
