@@ -6,6 +6,12 @@ pragma solidity ^0.8.24;
 ///      reveal hash). Kept as its own interface (rather than `is TestBase`) so the two `vm`
 ///      constants never collide.
 interface Vm {
+    struct Log {
+        bytes32[] topics;
+        bytes data;
+        address emitter;
+    }
+
     function addr(uint256 privateKey) external returns (address);
     function deal(address account, uint256 balance) external;
     function prank(address caller) external;
@@ -21,6 +27,9 @@ interface Vm {
     function readFile(string calldata path) external view returns (string memory);
     function parseJsonUint(string calldata json, string calldata key) external pure returns (uint256);
     function skip(bool skipTest) external;
+    function expectEmit(bool checkTopic1, bool checkTopic2, bool checkTopic3, bool checkData) external;
+    function recordLogs() external;
+    function getRecordedLogs() external returns (Log[] memory logs);
 }
 
 abstract contract TestBaseV2 {

@@ -14,9 +14,10 @@ dependency), not re-derivation. Format: what was decided, why, and where it live
 - **External audit, 2026-08-08.** Both contracts were externally audited:
   <https://gist.github.com/w1nt3r-eth/ec8c7ad46ad740d65e4a308219166065>. **All findings are
   remediated** in the current tree. Notable remediations wired into the code:
-  - Budget/spend sourcing: `collectBasePaints` caps liquid-WETH spending at
-    `harvested + testPortion` so parked vault WETH is never consumed (see
-    `docs/ARCHITECTURE.md`, "budget/spend sourcing rule").
+  - Budget/spend sourcing: `collectBasePaints` caps liquid-WETH spending at the credited-ledger
+    amount, so parked vault WETH is never spendable absent an external drain of
+    already-attributed vault WETH (see `docs/ARCHITECTURE.md`, "budget/spend sourcing rule" for
+    the full caveat).
   - M7: `script/VerifyV2.s.sol` post-deploy readback verifier.
   - `rageQuit` frozen while a draw is pending (post-reveal winner re-rolling).
   - `buyTickets` reverts `ReserveNotFunded` until the rounding reserve exists.

@@ -4,7 +4,7 @@ pragma solidity ^0.8.24;
 import { ForeverTicketPool } from "../src/ForeverTicketPool.sol";
 import { YieldCollectorModuleV2 } from "../src/YieldCollectorModuleV2.sol";
 import { IERC20 } from "../src/interfaces/ExternalInterfaces.sol";
-import { TestBaseV2 } from "./utils/TestBaseV2.sol";
+import { TestBaseV2, Vm } from "./utils/TestBaseV2.sol";
 import {
     MockAToken,
     MockAavePool,
@@ -358,10 +358,16 @@ contract YieldCollectorModuleV2Test is TestBaseV2 {
 
         // Escrow credit (0.001 ether, harvested in-call) is attributed first and fully spent; the
         // remaining 0.0016 ether of the mint cost comes from test credit.
-        assertEq(module.cumulativeEscrowSpent(), 0.001 ether);
-        assertEq(module.escrowYieldOutstanding(), 0);
-        assertEq(module.cumulativeTestYieldSpent(), 0.0016 ether);
-        assertEq(module.testYieldOutstanding(), 0.0004 ether);
+        //
+        // The two escrow-ledger assertions below are the ones that actually pin the M-01 fix
+        // (persisted escrow-yield credit attribution) — they fail on pre-fix code, which didn't
+        // track `cumulativeEscrowSpent` this way. The two test-yield assertions that follow hold
+        // identically pre- and post-fix; they're here for end-to-end coverage of the split, not
+        // as a regression pin.
+        assertEq(module.cumulativeEscrowSpent(), 0.001 ether); // discriminating: pins the fix
+        assertEq(module.escrowYieldOutstanding(), 0); // discriminating: pins the fix
+        assertEq(module.cumulativeTestYieldSpent(), 0.0016 ether); // non-discriminating
+        assertEq(module.testYieldOutstanding(), 0.0004 ether); // non-discriminating
     }
 
     function testPrincipalETHUsesExactAaveReceipt() public {
@@ -603,7 +609,23 @@ contract YieldCollectorModuleV2Test is TestBaseV2 {
         vm.deal(address(module), 1);
         uint256 vaultBalanceBefore = address(vault).balance;
 
+        // NOT a regression pin — this is the happy-path companion to the rejecting-vault test
+        // below, which is the one that actually pins the fix. Verified empirically: reverting
+        // _returnResiduals' ETH leg to the pre-fix safeTransferETH form leaves this test passing
+        // (pre-fix also emitted ResidualReturned on a successful sweep). It is kept because the
+        // accepting-vault path must keep working — the fix must not silently stop sweeping, and
+        // must never emit ResidualStranded when the vault did accept the ETH.
+        vm.recordLogs();
+        vm.expectEmit(true, false, false, true);
+        emit YieldCollectorModuleV2.ResidualReturned(address(0), 1);
         YieldCollectorModuleV2.CollectionQuote memory quote = module.collectBasePaints();
+
+        bytes32 strandedSig = keccak256("ResidualStranded(address,uint256)");
+        Vm.Log[] memory entries = vm.getRecordedLogs();
+        for (uint256 i; i < entries.length; ++i) {
+            if (entries[i].topics.length == 0) continue;
+            assertTrue(entries[i].topics[0] != strandedSig);
+        }
 
         assertEq(quote.editions, 1);
         assertEq(address(module).balance, 0);

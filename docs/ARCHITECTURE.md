@@ -74,8 +74,21 @@ BasePaint into inventory, mints **zero** picks. Requires the SmartVault to have 
 ## The budget/spend sourcing rule (audit-critical — keep exact)
 
 The module's spendable budget is the sum of three components, and **each component must be
-spent from the same place it was measured**. Unrelated WETH parked in the vault is never
-spendable and never touched.
+spent from the same place it was measured**. Parked WETH is never spendable **absent an
+external drain of already-attributed vault WETH**. The credit ledgers (`testYieldOutstanding`,
+and `escrowYieldOutstanding()` = `pool.cumulativeEscrowHarvested() - cumulativeEscrowSpent`)
+track WETH *attributed* to the module, while the credited views (`creditedTestYield`,
+`creditedEscrowYield`) cap that against *physical* vault liquid WETH. If a trusted actor (the
+SmartVault owner, or a second authorized module) removes already-attributed WETH from the vault
+by a non-module path, the ledger goes stale — unrelated WETH later donated to the vault can then
+be credited up to that stale amount and spent on a mint. This requires a trusted actor (no
+external attacker can move vault WETH) and is not theft (donated WETH becomes BasePaint
+editions owned by the pool); it's a pre-existing property of the test-yield ledger, not
+something the escrow-credit fix introduced, and it cannot occur in the intended
+single-authorized-module deployment. Spend attribution is escrow-first (`collectBasePaints`)
+while credit priority is test-first (`creditedEscrowYield`), so after such a desync the two
+ledgers can individually go unfaithful — their **sum**, however, is always conserved and always
+capped by physical liquid WETH.
 
 | Budget component | Measured as | Spent from |
 |---|---|---|
